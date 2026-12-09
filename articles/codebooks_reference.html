@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">beFAIR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -58,7 +58,7 @@
                         <h4 data-toc-skip class="author">K.A. Stam; F.
 de Weijer</h4>
             
-            <h4 data-toc-skip class="date">2026-11-21</h4>
+            <h4 data-toc-skip class="date">2026-12-09</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/KoenAStam/beFAIR/blob/main/vignettes/codebooks_reference.Rmd" class="external-link"><code>vignettes/codebooks_reference.Rmd</code></a></small>
       <div class="d-none name"><code>codebooks_reference.Rmd</code></div>
@@ -79,7 +79,7 @@ guide</a> for details on the YAML format.</p>
 <h3 id="adverse_event">
 <code>adverse_event</code><a class="anchor" aria-label="anchor" href="#adverse_event"></a>
 </h3>
-<p><strong>Version:</strong> 4</p>
+<p><strong>Version:</strong> 5</p>
 <table class="table">
 <thead><tr>
 <th style="text-align:left;">
@@ -113,8 +113,8 @@ adverse_event_id
 PK
 </td>
 <td style="text-align:left;">
-Unique identifier for the adverse event. Format is study_id + “ae” + a
-4-digit number (e.g., “CHSI1ae0001”).
+Unique identifier for the adverse event. Format is study_id + “_AE” + a
+4-digit number (e.g., “CHSI1_AE0001”).
 </td>
 <td style="text-align:left;">
 character
@@ -155,7 +155,9 @@ participant_id
 FK → participant.participant_id
 </td>
 <td style="text-align:left;">
-Identifier of the participant who experienced this adverse event.
+Identifier of the participant who experienced this adverse event. Every
+adverse event belongs to exactly one participant; a participant can have
+multiple adverse events.
 </td>
 <td style="text-align:left;">
 character
@@ -176,7 +178,8 @@ study_id
 FK → study.study_id
 </td>
 <td style="text-align:left;">
-ID given to the study or trial; foreign key to study.
+Identifier of the study or trial in which the adverse event was reported
+(e.g. “CHSI1”). Also used as the prefix of adverse_event_id.
 </td>
 <td style="text-align:left;">
 character
@@ -191,12 +194,42 @@ VARCHAR(255)
 </tr>
 <tr>
 <td style="text-align:left;">
-description
+description_verbatim
 </td>
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-verbatim description of the adverse event.
+Verbatim (reported) description of the adverse event exactly as recorded
+in the source (CRF/EDC), including spelling errors and abbreviations.
+Must not be edited. Equivalent to CDISC SDTM AETERM.
+</td>
+<td style="text-align:left;">
+character
+</td>
+<td style="text-align:left;">
+VARCHAR(255)
+</td>
+<td style="text-align:left;">
+</td>
+<td style="text-align:left;">
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+description_modified
+</td>
+<td style="text-align:left;">
+</td>
+<td style="text-align:left;">
+Modified (interpreted) description of the adverse event, derived from
+description_verbatim to make coding possible. For example, correcting
+spelling, expanding abbreviations, translating to English, or splitting
+combined events. Never empty; when no modification is needed,
+description_verbatim is copied as is. When one verbatim entry describes
+multiple events (e.g. “headache and nausea”), it is split into separate
+records, each with its own unique adverse_event_id and its own
+description_modified, while both keep the same description_verbatim.
+Equivalent to CDISC SDTM AEMODIFY.
 </td>
 <td style="text-align:left;">
 character
@@ -216,8 +249,11 @@ clinical_condition_code
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-dictionary-derived code. Like “R51” for headache according to the
-ICD-10.
+Code assigned to the adverse event from a medical dictionary, based on
+description_modified (e.g. “R51” for headache in ICD-10). The dictionary
+and version used are recorded in code_classification_system. One code
+per record; events covering multiple conditions are split into separate
+records (see description_modified).
 </td>
 <td style="text-align:left;">
 character
@@ -237,8 +273,10 @@ code_classification_system
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-dictionary name and version used to map description to code. Like
-“ICD-10 Version:2019”.
+Name and version of the medical dictionary used to assign
+clinical_condition_code, written as “&lt;dictionary&gt; &lt;version&gt;”
+(e.g. “ICD-10 2019”, “MedDRA 27.1”). Filled in whenever
+clinical_condition_code is filled in; empty otherwise.
 </td>
 <td style="text-align:left;">
 character
@@ -258,8 +296,10 @@ location
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-relevent anatomical location. Like “arm” for skin rash. Only required
-when missing from description and code.
+Anatomical location of the adverse event, including laterality where
+relevant (e.g. “left arm” for a skin rash). Optional; filled in only
+when the location is not already clear from description_modified or
+clinical_condition_code. Free text, in English.
 </td>
 <td style="text-align:left;">
 character
@@ -279,8 +319,13 @@ severity
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-severity or intensity of the event on a three-point scale from mild to
-severe.
+Severity (intensity) of the adverse event as judged by the investigator,
+on a three-point scale. Mild = awareness of signs or symptoms, but
+easily tolerated and no interference with usual daily activities.
+Moderate = discomfort that interferes with usual daily activities.
+Severe = incapacitating, preventing usual daily activities. Severity is
+not the same as seriousness (see serious); a severe event is not
+necessarily serious.
 </td>
 <td style="text-align:left;">
 character
@@ -289,6 +334,7 @@ character
 VARCHAR(255)
 </td>
 <td style="text-align:left;">
+Mild;Moderate;Severe
 </td>
 <td style="text-align:left;">
 </td>
@@ -300,17 +346,26 @@ serious
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-is this a ‘serious’ event, yes or no, as defined by the ICH E2A.
+Whether the adverse event is serious as defined by ICH E2A (1 = yes, 0 =
+no). An event is serious if it results in death, is life-threatening,
+requires inpatient hospitalisation or prolongs an existing
+hospitalisation, results in persistent or significant disability or
+incapacity, or is a congenital anomaly or birth defect. Events that may
+jeopardise the participant or require intervention to prevent one of
+these outcomes may also be considered serious, based on medical
+judgement. Seriousness is not the same as severity (see severity).
 </td>
 <td style="text-align:left;">
-character
+integer
 </td>
 <td style="text-align:left;">
-VARCHAR(255)
+INT
 </td>
 <td style="text-align:left;">
+1;0
 </td>
 <td style="text-align:left;">
+1=yes;0=no
 </td>
 </tr>
 <tr>
@@ -320,8 +375,15 @@ relation
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-opinion on causality between event and intervention on a five-point
-scale from defintely not related to defintely related.
+Investigator’s assessment of the causal relationship between the adverse
+event and the study intervention, on a five-point scale. Not related =
+no temporal relationship, or clearly explained by another cause.
+Unlikely = temporal relationship improbable, other causes more likely.
+Possible = plausible temporal relationship, but could also be explained
+by other causes. Probable = plausible temporal relationship and unlikely
+to be explained by other causes. Definitive = clear temporal
+relationship, no other plausible cause, and consistent with the known
+profile of the intervention.
 </td>
 <td style="text-align:left;">
 character
@@ -330,18 +392,56 @@ character
 VARCHAR(255)
 </td>
 <td style="text-align:left;">
+Not related;Unlikely;Possible;Probable;Definitive
 </td>
 <td style="text-align:left;">
 </td>
 </tr>
 <tr>
 <td style="text-align:left;">
-additional_treatment_given
+additional_action
 </td>
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-was another treatment given because of the event? Valid are “Y” and “N”.
+Whether any additional action was taken because of the adverse event (1
+= yes, 0 = no). This includes treatment (medication, procedures, other
+therapies) as well as other actions such as an unscheduled visit, extra
+laboratory tests or referral to a specialist. Changes to the study
+intervention itself (e.g. dose reduction or interruption) are not
+included here. If 1, the action is described in
+additional_action_description.
+</td>
+<td style="text-align:left;">
+integer
+</td>
+<td style="text-align:left;">
+INT
+</td>
+<td style="text-align:left;">
+1;0
+</td>
+<td style="text-align:left;">
+1=yes;0=no
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+additional_action_type
+</td>
+<td style="text-align:left;">
+</td>
+<td style="text-align:left;">
+Type(s) of additional action taken because of the adverse event, from a
+fixed list. Medication = any drug given to treat or relieve the event.
+Procedure = any non-drug medical intervention (e.g. wound care,
+drainage). Unscheduled visit = an extra visit outside the study
+schedule. Additional tests = extra laboratory or other diagnostic tests.
+Referral = referral to another healthcare provider or specialist. Other
+= any other action, specified in additional_action_description. Multiple
+types are separated by “;”, in the same order as in
+additional_action_description. Filled in only when additional_action is
+1; empty otherwise.
 </td>
 <td style="text-align:left;">
 character
@@ -350,18 +450,22 @@ character
 VARCHAR(255)
 </td>
 <td style="text-align:left;">
+Medication;Procedure;Unscheduled visit;Additional tests;Referral;Other
 </td>
 <td style="text-align:left;">
 </td>
 </tr>
 <tr>
 <td style="text-align:left;">
-additional_treatment_name
+additional_action_description
 </td>
 <td style="text-align:left;">
 </td>
 <td style="text-align:left;">
-verbatim name of the additional drug, medication or therapy.
+Verbatim description of the additional action(s) taken because of the
+adverse event (e.g. “paracetamol”, “unscheduled visit”, “referral to
+dermatologist”). Multiple actions are separated by “;”. Filled in only
+when additional_action is 1; empty otherwise.
 </td>
 <td style="text-align:left;">
 character
