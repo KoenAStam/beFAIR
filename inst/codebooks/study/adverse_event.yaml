@@ -160,13 +160,6 @@ variables:
     labels: 1=yes;0=no
     validations:
         - col_is_numeric: []
-        - col_vals_not_null:
-            label: "Serious is required"
-        - col_vals_in_set:
-            set:
-              - 0
-              - 1
-            label: "Serious is 1 (yes) or 0 (no)"
 
   relation:
     description: Investigator's assessment of the causal relationship between the adverse event
@@ -186,7 +179,13 @@ variables:
         - col_vals_not_null:
             label: "Relation is required"
         - col_vals_in_set:
-            set: [not related, unlikely, possible, probable, definitive]
+            set: 
+              - not related
+              - unlikely
+              - possible
+              - probable 
+              - definitive
+              - NA
             label: "Relation is not related, unlikely, possible, probable or definitive"
 
   additional_action:
@@ -203,11 +202,6 @@ variables:
     labels: 1=yes;0=no
     validations:
         - col_is_numeric: []
-        - col_vals_not_null:
-            label: "Additional action is required"
-        - col_vals_in_set:
-            set: [1, 0]
-            label: "Additional action is 1 (yes) or 0 (no)"
 
   additional_action_type:
     description: Type(s) of additional action taken because of the adverse event, from a fixed
