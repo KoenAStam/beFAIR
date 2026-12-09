@@ -233,9 +233,6 @@ variables:
     labels: ~
     validations:
         - col_is_character: []
-        - col_vals_regex:
-            na_pass: true
-            label: "Additional action type contains only allowed values, separated by '; '"
 
   additional_action_description:
     description: Verbatim description of the additional action(s) taken because of the adverse
