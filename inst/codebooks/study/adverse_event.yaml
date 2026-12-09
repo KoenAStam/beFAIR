@@ -176,8 +176,6 @@ variables:
     labels: ~
     validations:
         - col_is_character: []
-        - col_vals_not_null:
-            label: "Relation is required"
         - col_vals_in_set:
             set: 
               - not related
