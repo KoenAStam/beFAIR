@@ -1,4 +1,4 @@
-version: 4.0
+version: 5.0
 authors: L.R. Pelgrom; K.A. Stam; F. de Weijer
 created_at: 2025-12-25
 name: adverse_event
@@ -8,8 +8,8 @@ description: |
   the occurrence and characteristics of that event (severity, relation to intervention, dates, etc.).
 variables:
   adverse_event_id:
-    description: Unique identifier for the adverse event. Format is study_id + "ae" + a 4-digit number
-      (e.g., "CHSI1ae0001").
+    description: Unique identifier for the adverse event. Format is study_id + "_AE" + a 4-digit number
+      (e.g., "CHSI1_AE0001").
     primary_key: true
     units: ~
     type: character
@@ -36,16 +36,22 @@ variables:
             label: "Source ID is required"
 
   participant_id:
-    description: Identifier of the participant who experienced this adverse event.
+    description: Identifier of the participant who experienced this adverse event. Every adverse
+      event belongs to exactly one participant; a participant can have multiple adverse events.
     foreign_key: participant.participant_id
     units: ~
     type: character
     type_sql: VARCHAR(255)
     categories: ~
     labels: ~
+    validations:
+        - col_is_character: []
+        - col_vals_not_null:
+            label: "Participant ID is required"
 
   study_id:
-    description: ID given to the study or trial; foreign key to study.
+    description: Identifier of the study or trial in which the adverse event was reported
+      (e.g. "CHSI1"). Also used as the prefix of adverse_event_id.
     foreign_key: study.study_id
     units: ~
     type: character
@@ -57,8 +63,10 @@ variables:
         - col_vals_not_null:
             label: "Study ID is required"
 
-  description:
-    description: verbatim description of the adverse event.
+  description_verbatim:
+    description: Verbatim (reported) description of the adverse event exactly as recorded in the
+      source (CRF/EDC), including spelling errors and abbreviations. Must not be edited.
+      Equivalent to CDISC SDTM AETERM.
     units: ~
     type: character
     type_sql: VARCHAR(255)
@@ -66,9 +74,32 @@ variables:
     labels: ~
     validations:
         - col_is_character: []
+        - col_vals_not_null:
+            label: "Verbatim description is required"
+
+  description_modified:
+    description: Modified (interpreted) description of the adverse event, derived from
+      description_verbatim to make coding possible. For example, correcting spelling, expanding
+      abbreviations, translating to English, or splitting combined events. Never empty; when no
+      modification is needed, description_verbatim is copied as is. When one verbatim entry
+      describes multiple events (e.g. "headache and nausea"), it is split into separate records,
+      each with its own unique adverse_event_id and its own description_modified, while both keep
+      the same description_verbatim. Equivalent to CDISC SDTM AEMODIFY.
+    units: ~
+    type: character
+    type_sql: VARCHAR(255)
+    categories: ~
+    labels: ~
+    validations:
+        - col_is_character: []
+        - col_vals_not_null:
+            label: "Modified description is required (copy verbatim if unchanged)"
 
   clinical_condition_code:
-    description: dictionary-derived code. Like "R51" for headache according to the ICD-10.
+    description: Code assigned to the adverse event from a medical dictionary, based on
+      description_modified (e.g. "R51" for headache in ICD-10). The dictionary and version used
+      are recorded in code_classification_system. One code per record; events covering
+      multiple conditions are split into separate records (see description_modified).
     units: ~
     type: character
     type_sql: VARCHAR(255)
@@ -78,7 +109,9 @@ variables:
         - col_is_character: []
 
   code_classification_system:
-    description: dictionary name and version used to map description to code. Like "ICD-10 Version:2019".
+    description: Name and version of the medical dictionary used to assign clinical_condition_code,
+      written as "<dictionary> <version>" (e.g. "ICD-10 2019", "MedDRA 27.1"). Filled in whenever
+      clinical_condition_code is filled in; empty otherwise.
     units: ~
     type: character
     type_sql: VARCHAR(255)
@@ -88,7 +121,9 @@ variables:
         - col_is_character: []
 
   location:
-    description: relevent anatomical location. Like "arm" for skin rash. Only required when missing from description and code.
+    description: Anatomical location of the adverse event, including laterality where relevant
+      (e.g. "left arm" for a skin rash). Optional; filled in only when the location is not
+      already clear from description_modified or clinical_condition_code. Free text, in English.
     units: ~
     type: character
     type_sql: VARCHAR(255)
@@ -98,47 +133,115 @@ variables:
         - col_is_character: []
 
   severity:
-    description: severity or intensity of the event on a three-point scale from mild to severe.
+    description: Severity (intensity) of the adverse event as judged by the investigator, on a
+      three-point scale. Mild = awareness of signs or symptoms, but easily tolerated and no
+      interference with usual daily activities. Moderate = discomfort that interferes with usual
+      daily activities. Severe = incapacitating, preventing usual daily activities. Severity is
+      not the same as seriousness (see serious); a severe event is not necessarily serious.
     units: ~
     type: character
     type_sql: VARCHAR(255)
-    categories: ~
+    categories: Mild;Moderate;Severe
     labels: ~
     validations:
         - col_is_character: []
+        - col_vals_in_set:
+            set:
+              - Mild
+              - Moderate
+              - Severe
+              - NA
+            label: "Severity is mild, moderate or severe"
 
   serious:
-    description: is this a 'serious' event, yes or no, as defined by the ICH E2A.
+    description: Whether the adverse event is serious as defined by ICH E2A (1 = yes, 0 = no).
+      An event is serious if it results in death, is life-threatening, requires inpatient
+      hospitalisation or prolongs an existing hospitalisation, results in persistent or
+      significant disability or incapacity, or is a congenital anomaly or birth defect. Events
+      that may jeopardise the participant or require intervention to prevent one of these
+      outcomes may also be considered serious, based on medical judgement. Seriousness is not the
+      same as severity (see severity).
     units: ~
-    type: character
-    type_sql: VARCHAR(255)
-    categories: ~
-    labels: ~
+    type: integer
+    type_sql: INT
+    categories: 1;0
+    labels: 1=yes;0=no
     validations:
-        - col_is_character: []
+        - col_is_numeric: []
+        - col_vals_not_null:
+            label: "Serious is required"
+        - col_vals_in_set:
+            set:
+              - 0
+              - 1
+            label: "Serious is 1 (yes) or 0 (no)"
 
   relation:
-    description: opinion on causality between event and intervention on a five-point scale from defintely not related to defintely related.
+    description: Investigator's assessment of the causal relationship between the adverse event
+      and the study intervention, on a five-point scale. Not related = no temporal relationship,
+      or clearly explained by another cause. Unlikely = temporal relationship improbable, other
+      causes more likely. Possible = plausible temporal relationship, but could also be explained
+      by other causes. Probable = plausible temporal relationship and unlikely to be explained by
+      other causes. Definitive = clear temporal relationship, no other plausible cause, and
+      consistent with the known profile of the intervention.
     units: ~
     type: character
     type_sql: VARCHAR(255)
-    categories: ~
+    categories: Not related;Unlikely;Possible;Probable;Definitive
     labels: ~
     validations:
         - col_is_character: []
+        - col_vals_not_null:
+            label: "Relation is required"
+        - col_vals_in_set:
+            set: [Not related, Unlikely, Possible, Probable, Definitive]
+            label: "Relation is Not related, Unlikely, Possible, Probable or Definitive"
 
-  additional_treatment_given:
-    description: was another treatment given because of the event? Valid are "Y" and "N".
+  additional_action:
+    description: Whether any additional action was taken because of the adverse event
+      (1 = yes, 0 = no). This includes treatment (medication, procedures, other therapies) as
+      well as other actions such as an unscheduled visit, extra laboratory tests or referral to
+      a specialist. Changes to the study intervention itself (e.g. dose reduction or
+      interruption) are not included here. If 1, the action is described in
+      additional_action_description.
+    units: ~
+    type: integer
+    type_sql: INT
+    categories: 1;0
+    labels: 1=yes;0=no
+    validations:
+        - col_is_numeric: []
+        - col_vals_not_null:
+            label: "Additional action is required"
+        - col_vals_in_set:
+            set: [1, 0]
+            label: "Additional action is 1 (yes) or 0 (no)"
+
+  additional_action_type:
+    description: Type(s) of additional action taken because of the adverse event, from a fixed
+      list. Medication = any drug given to treat or relieve the event. Procedure = any
+      non-drug medical intervention (e.g. wound care, drainage). Unscheduled visit = an extra
+      visit outside the study schedule. Additional tests = extra laboratory or other diagnostic
+      tests. Referral = referral to another healthcare provider or specialist. Other = any
+      other action, specified in additional_action_description. Multiple types are separated
+      by "; ", in the same order as in additional_action_description. Filled in only when
+      additional_action is 1; empty otherwise.
     units: ~
     type: character
     type_sql: VARCHAR(255)
-    categories: ~
+    categories: Medication;Procedure;Unscheduled visit;Additional tests;Referral;Other
     labels: ~
     validations:
         - col_is_character: []
+        - col_vals_regex:
+            na_pass: true
+            label: "Additional action type contains only allowed values, separated by '; '"
 
-  additional_treatment_name:
-    description: verbatim name of the additional drug, medication or therapy.
+  additional_action_description:
+    description: Verbatim description of the additional action(s) taken because of the adverse
+      event (e.g. "paracetamol", "unscheduled visit", "referral to dermatologist"). Multiple
+      actions are separated by "; ". Filled in only when additional_action is 1; empty
+      otherwise.
     units: ~
     type: character
     type_sql: VARCHAR(255)

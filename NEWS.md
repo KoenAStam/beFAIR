@@ -1,3 +1,11 @@
+# beFAIR 0.3.1
+
+## Codebooks
+
+* adverse_event got a major update 4.0 -> 5.0. We now split description in verbatim and modified. 
+  Also variables are described in more detail
+
+
 # beFAIR 0.3.0
 
 ## Documentation
