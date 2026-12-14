@@ -58,6 +58,8 @@ databasePrepareDatasources <- function(con = NULL) {
 
   # --- Step 1: Upsert each scanned YAML ---
   for (path in allYamls) {
+    lg$info("Processing datasource:", datasource_id = path)
+
     yaml_data <- tryCatch(
       yaml::read_yaml(path, eval.expr=TRUE),
       error = function(e) {
@@ -79,6 +81,13 @@ databasePrepareDatasources <- function(con = NULL) {
               datasource_id = path, n_values = length(data_path))
       data_path <- NA_character_
     }
+
+    if (length(sheet) > 1L) {
+      lg$warn("YAML sheet field has more than one value; sheet concatenated",
+        datasource_id = path, n_values = length(sheet))
+      sheet <- paste0(sheet, collapse = " ")
+    }
+
 
     file_hash     <- .hash(data_path, type = "content")
 

@@ -1,3 +1,10 @@
+# beFAIR 0.3.2
+
+## Bug fixes
+
+* `databasePrepareDatasources()` now logs the path of each datasource it processes, making it easier to identify which datasource causes an error.
+* When the datasource `sheet` field contains more than one value, the values are now concatenated (separated by a space) and a warning is logged.
+
 # beFAIR 0.3.1
 
 ## Codebooks
